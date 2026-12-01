@@ -1,0 +1,21 @@
+modules:
+  jira:issuePanel:
+    - key: reportable-scaffold-hello-world-issue-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: reportable-scaffold
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  function:
+    - key: resolver
+      handler: index.handler
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/c2dceeac-a790-4696-97fd-345ead7a07c9
