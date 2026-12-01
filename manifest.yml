@@ -1,11 +1,11 @@
 modules:
   jira:issuePanel:
-    - key: reportable-scaffold-hello-world-issue-panel
+    - key: reportable-panel
       resource: main
       resolver:
         function: resolver
       render: native
-      title: reportable-scaffold
+      title: Reportable
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   function:
     - key: resolver
@@ -13,6 +13,16 @@ modules:
 resources:
   - key: main
     path: src/frontend/index.jsx
+permissions:
+  scopes:
+    - read:jira-work
+    - read:graph:issue:jira
+    - read:graph:issue-comment:jira
+    - read:graph:project:jira
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
+    - read:graph:deployment:external
+    - read:graph:page:confluence
 app:
   runtime:
     name: nodejs24.x
