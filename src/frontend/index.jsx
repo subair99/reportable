@@ -4,7 +4,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
-// ---------- small helpers ----------
+// ---------- helpers ----------
 const TRI = [
   { label: 'Unknown', value: 'unknown' },
   { label: 'Yes', value: 'yes' },
@@ -42,7 +42,15 @@ const VERDICT_UI = {
   not_reportable: { label: 'Not reportable', appearance: 'default' },
 };
 
-const when = (iso) => (iso ? new Date(iso).toLocaleString() : '—');
+const when = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+
+const show = (v) => {
+  if (v === true) return 'Yes';
+  if (v === false) return 'No';
+  if (v === null || v === undefined) return 'Unknown';
+  if (Array.isArray(v)) return v.join(', ') || 'none';
+  return String(v);
+};
 
 function duration(ms) {
   const abs = Math.abs(ms);
@@ -53,29 +61,41 @@ function duration(ms) {
 }
 
 function clockBadge(c, nowMs) {
-  if (c.status === 'filed') return { appearance: 'success', text: `Filed ${when(c.filedAt)}` };
-  if (c.status === 'filed_late') return { appearance: 'removed', text: `Filed late ${when(c.filedAt)}` };
+  if (c.status === 'filed') return { appearance: 'success', text: 'Filed' };
+  if (c.status === 'filed_late') return { appearance: 'removed', text: 'Filed late' };
   if (c.status === 'waiting') return { appearance: 'default', text: c.reason };
   const left = Date.parse(c.dueAt) - nowMs;
-  if (left < 0) return { appearance: 'removed', text: `Overdue by ${duration(left)}` };
-  return { appearance: c.escalation >= 2 ? 'removed' : c.escalation === 1 ? 'moved' : 'inprogress',
-    text: `Due in ${duration(left)}` };
+  if (left < 0) return { appearance: 'removed', text: `Overdue ${duration(left)}` };
+  return {
+    appearance: c.escalation >= 2 ? 'removed' : c.escalation === 1 ? 'moved' : 'inprogress',
+    text: `Due in ${duration(left)}`,
+  };
+}
+
+function summarise(assessment, nowMs) {
+  const counts = { reportable: 0, needs_human: 0, not_reportable: 0 };
+  assessment.obligations.forEach((o) => { counts[o.verdict] += 1; });
+  const open = assessment.obligations.flatMap((o) => o.clocks
+    .filter((c) => c.status === 'running' || c.status === 'overdue')
+    .map((c) => ({ regime: o.obligation.regime, label: c.label, due: Date.parse(c.dueAt) })));
+  const next = open.sort((a, b) => a.due - b.due)[0];
+  return { counts, next, nowMs };
 }
 
 // ---------- panel ----------
 const App = () => {
   const [data, setData] = useState(null);
-  const [sim, setSim] = useState(null); // { facts, assessment } while simulating
+  const [sim, setSim] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [nowMs, setNowMs] = useState(Date.now());
+  const [showFacts, setShowFacts] = useState(null); // null = decide from data
 
   const call = useCallback(async (name, payload) => {
     setBusy(true);
     setError(null);
     try {
-      const res = await invoke(name, payload);
-      return res;
+      return await invoke(name, payload);
     } catch (e) {
       setError(String(e?.message ?? e));
       return null;
@@ -101,6 +121,8 @@ const App = () => {
   const { state, evidence } = data;
   const facts = sim ? sim.facts : state.facts;
   const assessment = sim ? sim.assessment : data.assessment;
+  const factsSet = Object.keys(state.facts).filter((k) => k !== 'contractServices' && state.facts[k] !== null).length;
+  const factsOpen = showFacts ?? (factsSet === 0 || Boolean(sim));
 
   const setFacts = async (changes) => {
     if (sim) {
@@ -125,80 +147,42 @@ const App = () => {
   const reopened = assessment.obligations.filter((o) => o.reopened);
   const unconfirmed = !sim && assessment.obligations.some(
     (o) => state.decisions[o.obligationId]?.verdict !== o.verdict);
+  const lastConfirm = Object.values(state.decisions)[0];
+  const { counts, next } = summarise(assessment, nowMs);
+  const nextLeft = next ? next.due - nowMs : null;
 
   return (
     <Stack space="space.200">
       {sim && (
         <SectionMessage appearance="discovery" title="Simulation: nothing is saved">
-          <Text>Change any fact to see which clocks a failure would start.</Text>
+          <Text>Change any fact below to see which clocks a failure would start.</Text>
           <Button onClick={() => setSim(null)}>Exit simulation</Button>
         </SectionMessage>
       )}
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
 
+      {/* ---- Summary: the answer first ---- */}
+      <SectionMessage
+        appearance={nextLeft !== null && nextLeft < 0 ? 'error' : counts.reportable ? 'warning' : 'information'}
+        title={`${counts.reportable} reportable · ${counts.needs_human} need a call · ${counts.not_reportable} not reportable`}>
+        <Text>
+          {next
+            ? `Next deadline: ${next.regime}, ${next.label}, ${nextLeft < 0 ? `overdue by ${duration(nextLeft)}` : `in ${duration(nextLeft)}`} (${when(new Date(next.due).toISOString())}).`
+            : counts.reportable ? 'Set the awareness time to start the clocks.' : 'No clocks running.'}
+        </Text>
+      </SectionMessage>
+
       {reopened.length > 0 && (
         <SectionMessage appearance="warning" title="A confirmed verdict was reopened">
           {reopened.map((o) => (
             <Text key={o.obligationId}>
-              {o.obligation.regime}: {o.drift.map((d) => `${FACT_LABEL[d.fact] ?? d.fact} changed from ${JSON.stringify(d.was)} to ${JSON.stringify(d.now)}`).join('; ')}
+              {o.obligation.regime}: {o.drift.map((d) => `${FACT_LABEL[d.fact] ?? d.fact} changed ${show(d.was)} → ${show(d.now)}`).join('; ')}
             </Text>
           ))}
         </SectionMessage>
       )}
 
-      {/* ---- Facts ---- */}
-      <Heading size="small">Incident facts</Heading>
-      <Inline space="space.200">
-        <Checkbox label="Nigeria" isChecked={(facts.jurisdictions ?? []).includes('NG')}
-          onChange={() => toggleJurisdiction('NG')} isDisabled={busy} />
-        <Checkbox label="European Union" isChecked={(facts.jurisdictions ?? []).includes('EU')}
-          onChange={() => toggleJurisdiction('EU')} isDisabled={busy} />
-      </Inline>
-      <Stack space="space.050">
-        <Text>{FACT_LABEL.service}</Text>
-        <Select options={SERVICES} isDisabled={busy}
-          value={SERVICES.find((s) => s.value === (facts.service ?? '')) ?? SERVICES[0]}
-          onChange={(opt) => setFacts({ service: opt?.value || null })} />
-      </Stack>
-      {BOOLEAN_FACTS.map(([key, label]) => (
-        <Stack key={key} space="space.050">
-          <Text>{label}</Text>
-          <Select options={TRI} value={triOption(facts[key])} isDisabled={busy}
-            onChange={(opt) => setFacts({ [key]: fromTri(opt?.value) })} />
-        </Stack>
-      ))}
-
-      {/* ---- Awareness ---- */}
-      <Heading size="small">When did the clocks start?</Heading>
-      <Text>Awareness: {when(state.anchors.awareness)} ({state.anchorSources.awareness ?? 'not set'})</Text>
-      <Text>DORA classification: {when(state.anchors.classification)} ({state.anchorSources.classification ?? 'not set'})</Text>
-      {evidence?.firstComment && (
-        <Text>First comment {when(evidence.firstComment.at)} by {evidence.firstComment.author}: "{evidence.firstComment.excerpt}"</Text>
-      )}
-      {!sim && (
-        <Inline space="space.100" shouldWrap>
-          <Button isDisabled={busy} onClick={() => refresh('setAnchor', { name: 'awareness', source: 'set now' })}>
-            Aware now
-          </Button>
-          {evidence?.firstComment && (
-            <Button isDisabled={busy} onClick={() => refresh('setAnchor',
-              { name: 'awareness', at: evidence.firstComment.at, source: 'first comment' })}>
-              Use first comment time
-            </Button>
-          )}
-          {evidence?.createdAt && (
-            <Button isDisabled={busy} onClick={() => refresh('setAnchor',
-              { name: 'awareness', at: evidence.createdAt, source: 'issue created' })}>
-              Use issue created time
-            </Button>
-          )}
-          <Button isDisabled={busy} onClick={() => refresh('setAnchor', { name: 'classification', source: 'classified now' })}>
-            Classified as major now
-          </Button>
-        </Inline>
-      )}
-
-      {/* ---- Verdicts and clocks ---- */}
+      {/* ---- Obligations ---- */}
       <Heading size="small">Obligations</Heading>
       {assessment.obligations.map((o) => {
         const ui = VERDICT_UI[o.verdict];
@@ -218,18 +202,25 @@ const App = () => {
             )}
             {o.clocks.map((c) => {
               const b = clockBadge(c, nowMs);
+              const canFile = !sim && (c.status === 'running' || c.status === 'overdue');
               return (
-                <Inline key={c.stepId} space="space.100" alignBlock="center" shouldWrap>
-                  <Text>{c.label}</Text>
-                  <Lozenge appearance={b.appearance}>{b.text}</Lozenge>
-                  {c.dueAt && <Text>due {when(c.dueAt)}</Text>}
-                  {!sim && (c.status === 'running' || c.status === 'overdue') && (
-                    <Button appearance="subtle" isDisabled={busy}
-                      onClick={() => refresh('markFiled', { obligationId: o.obligationId, stepId: c.stepId })}>
-                      Mark as filed
-                    </Button>
+                <Stack key={c.stepId} space="space.0">
+                  <Inline space="space.100" alignBlock="center">
+                    <Text>{c.label}</Text>
+                    <Lozenge appearance={b.appearance}>{b.text}</Lozenge>
+                    {canFile && (
+                      <Button appearance="subtle" spacing="compact" isDisabled={busy}
+                        onClick={() => refresh('markFiled', { obligationId: o.obligationId, stepId: c.stepId })}>
+                        Mark filed
+                      </Button>
+                    )}
+                  </Inline>
+                  {c.dueAt && (
+                    <Text size="small">
+                      {c.filedAt ? `Filed ${when(c.filedAt)} · was due ${when(c.dueAt)}` : `Due ${when(c.dueAt)}`}
+                    </Text>
                   )}
-                </Inline>
+                </Stack>
               );
             })}
           </Stack>
@@ -238,18 +229,87 @@ const App = () => {
 
       {/* ---- Actions ---- */}
       {!sim && (
-        <Inline space="space.100" shouldWrap>
+        <Inline space="space.100" alignBlock="center" shouldWrap>
           <Button appearance={unconfirmed ? 'primary' : 'default'} isDisabled={busy}
             onClick={() => refresh('confirmVerdicts')}>
             {unconfirmed ? 'Confirm verdicts' : 'Verdicts confirmed'}
           </Button>
           <Button isDisabled={busy} onClick={startSim}>What-if simulation</Button>
-          <Button appearance="subtle" isDisabled={busy} onClick={() => refresh('resetIncident')}>
-            Reset (demo)
+          {!unconfirmed && lastConfirm?.confirmedAt && (
+            <Text size="small">Confirmed {when(lastConfirm.confirmedAt)}</Text>
+          )}
+        </Inline>
+      )}
+
+      {/* ---- Clock start ---- */}
+      <Heading size="small">When did the clocks start?</Heading>
+      <Text>Awareness: {when(state.anchors.awareness)} ({state.anchorSources.awareness ?? 'not set'})</Text>
+      <Text>DORA classification: {when(state.anchors.classification)} ({state.anchorSources.classification ?? 'not set'})</Text>
+      {evidence?.firstComment && (
+        <Text size="small">First comment {when(evidence.firstComment.at)} by {evidence.firstComment.author}: "{evidence.firstComment.excerpt}"</Text>
+      )}
+      {!sim && (
+        <Inline space="space.100" shouldWrap>
+          {evidence?.firstComment && (
+            <Button isDisabled={busy} onClick={() => refresh('setAnchor',
+              { name: 'awareness', at: evidence.firstComment.at, source: 'first comment' })}>
+              Use first comment time
+            </Button>
+          )}
+          <Button isDisabled={busy} onClick={() => refresh('setAnchor', { name: 'awareness', source: 'set now' })}>
+            Aware now
+          </Button>
+          <Button isDisabled={busy} onClick={() => refresh('setAnchor', { name: 'classification', source: 'classified now' })}>
+            Classified as major now
           </Button>
         </Inline>
       )}
-      <Text>Rules are informational samples with citations. A human confirms every verdict.</Text>
+
+      {/* ---- Facts (collapsible) ---- */}
+      <Inline space="space.100" alignBlock="center">
+        <Heading size="small">Incident facts</Heading>
+        <Button appearance="subtle" spacing="compact" onClick={() => setShowFacts(!factsOpen)}>
+          {factsOpen ? 'Hide' : `Edit (${factsSet} set)`}
+        </Button>
+      </Inline>
+      {!factsOpen && (
+        <Text size="small">
+          {[`Regions: ${show(facts.jurisdictions)}`, `Service: ${show(facts.service)}`,
+            ...BOOLEAN_FACTS.map(([k, l]) => `${l.split(' (')[0]}: ${show(facts[k])}`)].join(' · ')}
+        </Text>
+      )}
+      {factsOpen && (
+        <Stack space="space.150">
+          <Inline space="space.200">
+            <Checkbox label="Nigeria" isChecked={(facts.jurisdictions ?? []).includes('NG')}
+              onChange={() => toggleJurisdiction('NG')} isDisabled={busy} />
+            <Checkbox label="European Union" isChecked={(facts.jurisdictions ?? []).includes('EU')}
+              onChange={() => toggleJurisdiction('EU')} isDisabled={busy} />
+          </Inline>
+          <Stack space="space.050">
+            <Text>{FACT_LABEL.service}</Text>
+            <Select options={SERVICES} isDisabled={busy}
+              value={SERVICES.find((s) => s.value === (facts.service ?? '')) ?? SERVICES[0]}
+              onChange={(opt) => setFacts({ service: opt?.value || null })} />
+          </Stack>
+          {BOOLEAN_FACTS.map(([key, label]) => (
+            <Stack key={key} space="space.050">
+              <Text>{label}</Text>
+              <Select options={TRI} value={triOption(facts[key])} isDisabled={busy}
+                onChange={(opt) => setFacts({ [key]: fromTri(opt?.value) })} />
+            </Stack>
+          ))}
+        </Stack>
+      )}
+
+      {!sim && (
+        <Inline space="space.100" alignBlock="center">
+          <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => refresh('resetIncident')}>
+            Reset this incident
+          </Button>
+          <Text size="small">Rules are informational samples with citations. A person confirms every verdict.</Text>
+        </Inline>
+      )}
     </Stack>
   );
 };

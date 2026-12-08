@@ -2,6 +2,7 @@ import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { assessIncident, OBLIGATIONS } from '../engine/index.js';
+import { listProjects, loadSample, removeSample, sampleStatus } from './sample.js';
 
 const resolver = new Resolver();
 
@@ -137,6 +138,16 @@ resolver.define('resetIncident', async (req) => {
   await kvs.delete(keyFor(issueId));
   return respond(issueId, freshState());
 });
+
+// ---- Sample data (global page) ----
+resolver.define('sampleStatus', async () => ({ registry: await sampleStatus() }));
+resolver.define('listProjects', async () => ({ projects: await listProjects() }));
+resolver.define('loadSample', async (req) => {
+  const projectKey = req.payload?.projectKey;
+  if (!projectKey) throw new Error('Choose a project first');
+  return { registry: await loadSample(projectKey, accountOf(req)) };
+});
+resolver.define('removeSample', async () => ({ result: await removeSample(), registry: null }));
 
 // Kept from the Teamwork Graph spike.
 resolver.define('logSpike', ({ payload }) => {

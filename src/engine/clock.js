@@ -40,7 +40,7 @@ export function computeClocks(obligation, { anchors = {}, filings = {}, now = ne
     // A step after the first only starts once the previous step was filed.
     if (previousExists && previousFiledMs === null) {
       out.push({ stepId: step.id, label: step.label, status: 'waiting', dueAt: null, startedAt: null,
-        reason: 'Starts when the previous report is filed' });
+        reason: 'After previous filing' });
       previousExists = true;
       continue;
     }
@@ -51,7 +51,7 @@ export function computeClocks(obligation, { anchors = {}, filings = {}, now = ne
 
     if (!candidates.length) {
       out.push({ stepId: step.id, label: step.label, status: 'waiting', dueAt: null, startedAt: null,
-        reason: 'No anchor time yet' });
+        reason: 'Waiting for awareness time' });
       previousExists = true;
       previousFiledMs = null;
       continue;

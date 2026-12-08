@@ -7,15 +7,26 @@ modules:
       render: native
       title: Reportable
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  jira:globalPage:
+    - key: reportable-home
+      resource: home
+      resolver:
+        function: resolver
+      render: native
+      title: Reportable
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
   function:
     - key: resolver
       handler: index.handler
 resources:
   - key: main
     path: src/frontend/index.jsx
+  - key: home
+    path: src/frontend/home.jsx
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
     - storage:app
     - read:graph:issue:jira
     - read:graph:issue-comment:jira
