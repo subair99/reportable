@@ -11,10 +11,14 @@ async function userTimeZone() {
   try {
     const res = await api.asUser().requestJira(route`/rest/api/3/myself`, { headers: { Accept: 'application/json' } });
     if (res.ok) {
-      const tz = (await res.json()).timeZone;
+      const me = await res.json();
+      console.log(`[tz] /myself ok, timeZone=${me.timeZone}, locale=${me.locale}`);
+      const tz = me.timeZone;
       if (tz) { new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz; }
+    } else {
+      console.log(`[tz] /myself returned ${res.status}`);
     }
-  } catch (e) { /* fall back to UTC */ }
+  } catch (e) { console.log(`[tz] lookup failed: ${e?.message ?? e}`); }
   return 'UTC';
 }
 
