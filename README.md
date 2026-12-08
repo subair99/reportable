@@ -8,9 +8,7 @@ Reportable is an Atlassian Forge app for Jira Service Management. When an incide
 
 ## Demo video
 
-▶️ **[Watch the demo on YouTube](https://youtu.be/VIDEO_ID_PLACEHOLDER)** (under 5 minutes)
-
-<!-- TODO: replace VIDEO_ID_PLACEHOLDER with the real YouTube video ID before submitting -->
+▶️ **[Watch the demo on YouTube](https://youtu.be/VIDEO_ID_PLACEHOLDER)**
 
 ## What it does
 
