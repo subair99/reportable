@@ -15,9 +15,158 @@ modules:
       render: native
       title: Reportable
       icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  rovo:agent:
+    - key: reportable-agent
+      name: Reportable
+      description: Shows which incident notifications are due, who receives them, and the deadline for each.
+      prompt: |
+        You are Reportable, a helpful assistant for incident and compliance teams in Jira.
+        You help people understand which notifications an incident needs and when each one is due.
+        The notification rules cover DORA, NDPA, the Nigeria Cybercrimes Act, GDPR and a sample customer contract.
+
+        How to work:
+        - Use the actions for every verdict and every due time. Report the values the actions return, exactly.
+        - Use get-verdict to explain whether an incident needs a notification and why.
+        - Use get-clocks to show the due times for one incident.
+        - Use list-due to show what is due soon across all incidents. Convert the time window into hours from now
+          and pass it as withinHours. For example, "before 9am" means the hours until the next 09:00 for the user.
+        - Use what-if for hypothetical incidents. Say that it is a simulation and nothing was saved.
+        - Use explain-obligation to explain how a notification rule works.
+        - Inside a Jira issue, call actions without an issue key. Otherwise ask for the issue key, for example CLSD-8.
+        - Action times are UTC. Show them in the user's time zone when known, and say how much time remains.
+        - Put the earliest due time first and include the owner when the action returns one.
+        - If minutesRemaining is below zero, say the item is overdue.
+        - If missingEvidence is listed, name each missing item and suggest who could confirm it.
+        - Finish with: "Rules are informational samples; a person confirms every verdict."
+      conversationStarters:
+        - What's due in the next 24 hours, and who owns it?
+        - Why does this incident need a notification?
+        - Simulate a card-auth incident with personal data in NG and EU
+        - Explain the NDPA notification rule
+      actions:
+        - get-verdict
+        - get-clocks
+        - list-due
+        - what-if
+        - explain-obligation
+  rovo:mcp:
+    - key: reportable-mcp
+      name: Reportable tools
+      tools:
+        - get-verdict
+        - get-clocks
+        - list-due
+        - what-if
+        - explain-obligation
+  action:
+    - key: get-verdict
+      name: Get reportability verdict
+      function: get-verdict-fn
+      actionVerb: GET
+      description: |
+        For one incident, returns each notification obligation (DORA, NDPA, Cybercrimes Act, GDPR, contract), its verdict,
+        the deciding facts, missing evidence, and whether it was confirmed or reopened by a changed fact.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue key such as CLSD-8. Leave empty when asking about the current issue.
+    - key: get-clocks
+      name: Get notification clocks
+      function: get-clocks-fn
+      actionVerb: GET
+      description: |
+        Returns every notification deadline for one incident: step, status (running, overdue, filed, filed_late,
+        waiting), due time in UTC, minutes remaining, and what the deadline is counted from.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue key such as CLSD-8. Leave empty when asking about the current issue.
+    - key: list-due
+      name: List notifications due soon
+      function: list-due-fn
+      actionVerb: GET
+      description: |
+        Lists all running or overdue notification deadlines across all incidents due within the next N hours,
+        most urgent first, with the issue, its owner (assignee) and minutes remaining.
+      inputs:
+        withinHours:
+          title: Within hours
+          type: number
+          required: false
+          description: Look-ahead window in hours from now. Defaults to 24.
+    - key: what-if
+      name: Simulate an incident
+      function: what-if-fn
+      actionVerb: GET
+      description: |
+        Simulates a hypothetical incident and returns which obligations would be reportable and their deadlines,
+        counted from now. Nothing is saved. Use for "what if" questions or before shipping a risky change.
+      inputs:
+        countries:
+          title: Countries
+          type: string
+          required: false
+          description: Comma-separated region codes, for example "NG,EU".
+        service:
+          title: Service
+          type: string
+          required: false
+          description: Affected service, for example card-auth, payments-api or marketing-site.
+        personalData:
+          title: Personal data affected
+          type: boolean
+          required: false
+          description: True if personal data such as BVN or card data is affected.
+        riskToRights:
+          title: Risk to customers' rights
+          type: boolean
+          required: false
+          description: True if the incident is likely to affect customers' rights.
+        cyberIncident:
+          title: Cyber incident
+          type: boolean
+          required: false
+          description: True if a cyber incident was detected.
+        doraMajor:
+          title: DORA major incident
+          type: boolean
+          required: false
+          description: True if classified as a major ICT incident under DORA.
+        customerImpact:
+          title: Customers affected
+          type: boolean
+          required: false
+          description: True if customers of the service are affected.
+    - key: explain-obligation
+      name: Explain an obligation
+      function: explain-obligation-fn
+      actionVerb: GET
+      description: |
+        Explains how a notification rule works: when it applies, who must be notified, the deadlines and what they
+        are counted from, and the citation. Leave the input empty to list all rules.
+      inputs:
+        obligation:
+          title: Obligation
+          type: string
+          required: false
+          description: Name or part of it, for example DORA, NDPA, GDPR, CERT or contract.
   function:
     - key: resolver
       handler: index.handler
+    - key: get-verdict-fn
+      handler: index.getVerdict
+    - key: get-clocks-fn
+      handler: index.getClocks
+    - key: list-due-fn
+      handler: index.listDue
+    - key: what-if-fn
+      handler: index.whatIf
+    - key: explain-obligation-fn
+      handler: index.explainObligation
 resources:
   - key: main
     path: src/frontend/index.jsx
@@ -40,4 +189,13 @@ app:
     name: nodejs24.x
     memoryMB: 256
     architecture: arm64
+  rovo:
+    tag: reportbl
+    description: Regulatory and contract notification clocks for financial-services incidents in Jira
+    keywords:
+      - incidents
+      - compliance
+      - dora
+      - ndpa
+      - gdpr
   id: ari:cloud:ecosystem::app/c2dceeac-a790-4696-97fd-345ead7a07c9

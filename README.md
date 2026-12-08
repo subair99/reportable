@@ -49,3 +49,19 @@ The obligation rules shipped with Reportable (e.g. DORA, NDPA, GDPR) are informa
 ## License
 
 [MIT](LICENSE) © 2026 AbdulKabir Subair
+
+## Rovo agent and MCP tools
+
+Reportable ships a Rovo agent and five read-only actions, also exposed as an MCP server:
+
+| Tool | What it returns |
+|---|---|
+| `get-verdict` | Each obligation's verdict for an incident, the deciding facts, missing evidence and drift |
+| `get-clocks` | Every notification deadline for an incident, with status and time remaining |
+| `list-due` | All running or overdue deadlines across incidents within N hours, with owners |
+| `what-if` | Verdicts and deadlines for a hypothetical incident (nothing saved) |
+| `explain-obligation` | When a rule applies, who to notify, deadlines and citation |
+
+Verdicts and deadlines always come from the rules engine; the agent is told never to compute them itself.
+External agents can use the tools through `https://mcp.atlassian.com/forge/<appId>` (admin-enabled);
+see [`skills/reportable/SKILL.md`](skills/reportable/SKILL.md).

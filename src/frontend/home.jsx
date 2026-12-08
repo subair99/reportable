@@ -60,7 +60,6 @@ const App = () => {
   return (
     <Stack space="space.300">
       <Stack space="space.100">
-        <Heading size="large">Reportable</Heading>
         <Text>
           Every incident starts more clocks than your SLA. Reportable tracks the ones regulators and customers
           hold you to: DORA, Nigeria's NDPA and Cybercrimes Act, GDPR, and contract notice clauses.
@@ -95,7 +94,7 @@ const App = () => {
         {registry && (
           <Stack space="space.150">
             <SectionMessage appearance="success" title={`Sample data loaded in ${registry.projectKey}`}>
-              <Text>Open the first incident, then in the Reportable panel change "Personal data affected" to Yes.</Text>
+              <Text>Open {registry.heroKey} (start here), then in its Reportable panel click Edit and change "Personal data affected" to Yes.</Text>
             </SectionMessage>
             {registry.issues.slice().reverse().map((i) => (
               <Inline key={i.id} space="space.100" alignBlock="center">

@@ -2,6 +2,7 @@
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { OBLIGATIONS, evaluateObligation } from '../engine/index.js';
+import { saveState, deleteState } from '../core/store.js';
 
 const REGISTRY = 'sample-registry';
 const CONTRACT = ['card-auth', 'payments-api'];
@@ -61,9 +62,9 @@ function confirmed(facts, by, at, reason) {
   }));
 }
 
-function stateFor({ facts, anchors, anchorSources, decisions, note, by }) {
+function stateFor({ facts, anchors, anchorSources, decisions, note, by, filings = {} }) {
   return {
-    facts, anchors, anchorSources, filings: {}, decisions,
+    facts, anchors, anchorSources, filings, decisions,
     history: [{ at: new Date().toISOString(), by, action: 'sample', note }],
     sample: true,
   };
@@ -87,26 +88,27 @@ export async function loadSample(projectKey, accountId) {
     await addComment(past.key, 'DPO review: logs checked, no personal data exposed. Not reportable under NDPA or GDPR.');
     const pastFacts = { jurisdictions: ['NG', 'EU'], service: 'card-auth', contractServices: CONTRACT,
       personalData: false, riskToRights: false, cyberIncident: false, doraMajor: false, customerImpact: true };
-    await kvs.set(`incident-${past.id}`, stateFor({
+    await saveState(past.id, stateFor({
       facts: pastFacts,
       anchors: { awareness: new Date(now.getTime() - 260 * 86400000).toISOString() },
       anchorSources: { awareness: 'sample data' },
       decisions: confirmed(pastFacts, accountId, iso, 'No personal data in logs (DPO review)'),
+      filings: { 'sample-merchant-contract': { initial: new Date(now.getTime() - 259.6 * 86400000).toISOString() } },
       note: 'Precedent incident', by: accountId,
-    }));
+    }), { issueKey: past.key, summary: past.summary });
 
     // 2. Out-of-scope example: a marketing-site outage, nothing reportable.
     const quiet = await createIssue(projectKey, type.id, '[Sample] Marketing site outage: brochure pages down');
     created.push(quiet);
     const quietFacts = { jurisdictions: ['NG'], service: 'marketing-site', contractServices: CONTRACT,
       personalData: false, riskToRights: false, cyberIncident: false, doraMajor: false, customerImpact: false };
-    await kvs.set(`incident-${quiet.id}`, stateFor({
+    await saveState(quiet.id, stateFor({
       facts: quietFacts,
       anchors: { awareness: new Date(now.getTime() - 3 * 3600000).toISOString() },
       anchorSources: { awareness: 'sample data' },
       decisions: confirmed(quietFacts, accountId, iso, 'Brochure site only; no customers or data affected'),
       note: 'Not-reportable example', by: accountId,
-    }));
+    }), { issueKey: quiet.key, summary: quiet.summary });
 
     // 3. Hero incident: confirmed with "no personal data", ready for the BVN drift moment.
     const hero = await createIssue(projectKey, type.id, '[Sample] Card auth errors: BVN values may be visible in auth logs');
@@ -115,13 +117,13 @@ export async function loadSample(projectKey, accountId) {
       'Alert fired: card-auth error rate up 40%. Engineer reports BVN values may be visible in auth logs. Investigating.');
     const heroFacts = { jurisdictions: ['NG', 'EU'], service: 'card-auth', contractServices: CONTRACT,
       personalData: false, riskToRights: true, cyberIncident: true, doraMajor: true, customerImpact: true };
-    await kvs.set(`incident-${hero.id}`, stateFor({
+    await saveState(hero.id, stateFor({
       facts: heroFacts,
       anchors: { awareness: alertAt, classification: iso },
       anchorSources: { awareness: 'first comment', classification: 'classified at triage' },
       decisions: confirmed(heroFacts, accountId, iso, 'Initial triage: BVN exposure not yet confirmed'),
       note: 'Hero incident', by: accountId,
-    }));
+    }), { issueKey: hero.key, summary: hero.summary });
 
     const registry = { projectKey, issueType: type.name, loadedAt: iso, by: accountId, issues: created, heroKey: hero.key };
     await kvs.set(REGISTRY, registry);
@@ -141,7 +143,7 @@ async function removeIssues(issues) {
     } catch (e) {
       failed.push({ key: i.key, error: String(e?.message ?? e) });
     }
-    await kvs.delete(`incident-${i.id}`);
+    await deleteState(i.id);
   }
   return failed;
 }
