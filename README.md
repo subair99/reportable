@@ -6,6 +6,12 @@ Reportable is an Atlassian Forge app for Jira Service Management. When an incide
 
 > Built for [Atlassian Codegeist 2026](https://codegeist2026.devpost.com) — Apps for Specialized Industries (financial services).
 
+## Demo video
+
+▶️ **[Watch the demo on YouTube](https://youtu.be/VIDEO_ID_PLACEHOLDER)** (under 5 minutes)
+
+<!-- TODO: replace VIDEO_ID_PLACEHOLDER with the real YouTube video ID before submitting -->
+
 ## What it does
 
 - **Sense** — builds the incident's context from the Teamwork Graph (service, data inventory, licences, owner, recent work). Every fact is linked to its source.
