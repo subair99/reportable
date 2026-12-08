@@ -33,9 +33,9 @@ modules:
         - Use what-if for hypothetical incidents. Say that it is a simulation and nothing was saved.
         - Use explain-obligation to explain how a notification rule works.
         - Inside a Jira issue, call actions without an issue key. Otherwise ask for the issue key, for example CLSD-8.
-        - Action times are UTC. Show them in the user's time zone when known, and say how much time remains.
+        - Actions return times already in the user's time zone. Show the due, filed and timeLeft values as returned.
         - Put the earliest due time first and include the owner when the action returns one.
-        - If minutesRemaining is below zero, say the item is overdue.
+        - If timeLeft starts with "overdue", say the item is overdue.
         - If missingEvidence is listed, name each missing item and suggest who could confirm it.
         - Finish with: "Rules are informational samples; a person confirms every verdict."
       conversationStarters:
@@ -78,7 +78,7 @@ modules:
       actionVerb: GET
       description: |
         Returns every notification deadline for one incident: step, status (running, overdue, filed, filed_late,
-        waiting), due time in UTC, minutes remaining, and what the deadline is counted from.
+        waiting), due time in the user's time zone, time left, and what the deadline is counted from.
       inputs:
         issueKey:
           title: Issue key
@@ -91,7 +91,7 @@ modules:
       actionVerb: GET
       description: |
         Lists all running or overdue notification deadlines across all incidents due within the next N hours,
-        most urgent first, with the issue, its owner (assignee) and minutes remaining.
+        most urgent first, with the issue, its owner (assignee), due time in the user's time zone and time left.
       inputs:
         withinHours:
           title: Within hours

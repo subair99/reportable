@@ -4,7 +4,35 @@ import api, { route } from '@forge/api';
 import { OBLIGATIONS, assessIncident } from './engine/index.js';
 import { loadState, listIncidents } from './core/store.js';
 
-const NOTE = 'Rules are informational samples with citations; a person confirms every verdict. Times are UTC (ISO 8601).';
+const NOTE = 'Rules are informational samples with citations; a person confirms every verdict.';
+
+// The caller's time zone from their Jira profile, so answers need no conversion.
+async function userTimeZone() {
+  try {
+    const res = await api.asUser().requestJira(route`/rest/api/3/myself`, { headers: { Accept: 'application/json' } });
+    if (res.ok) {
+      const tz = (await res.json()).timeZone;
+      if (tz) { new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz; }
+    }
+  } catch (e) { /* fall back to UTC */ }
+  return 'UTC';
+}
+
+function fmtTime(iso, tz) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short',
+    hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short' }).formatToParts(d);
+  const g = (t) => parts.find((p) => p.type === t)?.value ?? '';
+  return `${g('weekday')} ${g('day')} ${g('month')}, ${g('hour')}:${g('minute')} ${g('timeZoneName')}`.trim();
+}
+
+function fmtDuration(mins) {
+  const m = Math.abs(Math.round(mins));
+  const d = Math.floor(m / 1440); const h = Math.floor((m % 1440) / 60); const r = m % 60;
+  const text = [d && `${d} d`, h && `${h} h`, (r || (!d && !h)) && `${r} min`].filter(Boolean).join(' ');
+  return mins < 0 ? `overdue by ${text}` : `${text} left`;
+}
 
 const FACT_WORDS = {
   jurisdictions: 'the incident affects this country or region',
@@ -76,15 +104,18 @@ function verdictView(o, state) {
   };
 }
 
-function clockView(o, c, now) {
+function clockView(o, c, now, tz) {
+  const mins = c.dueAt && !c.filedAt ? minutesLeft(c.dueAt, now) : null;
   return {
     obligation: o.obligation.regime,
     notifies: o.obligation.recipient,
     step: c.label,
     status: c.status,
+    due: fmtTime(c.dueAt, tz),
+    timeLeft: mins === null ? null : fmtDuration(mins),
+    filed: fmtTime(c.filedAt, tz),
     dueAt: c.dueAt,
-    minutesRemaining: c.dueAt && !c.filedAt ? minutesLeft(c.dueAt, now) : null,
-    filedAt: c.filedAt ?? null,
+    minutesRemaining: mins,
     countedFrom: c.bindingLimit ? c.bindingLimit.anchor : null,
     note: c.reason ?? null,
   };
@@ -99,9 +130,10 @@ export async function getVerdict(payload) {
   if (issue.error) return issue;
   const state = await loadState(issue.id);
   const a = assess(state);
+  const tz = await userTimeZone();
   return {
-    issue: issue.key, summary: issue.summary, owner: issue.owner,
-    awarenessAt: state.anchors?.awareness ?? null,
+    issue: issue.key, summary: issue.summary, owner: issue.owner, timeZone: tz,
+    awareSince: fmtTime(state.anchors?.awareness, tz),
     verdicts: a.obligations.map((o) => verdictView(o, state)),
     note: NOTE,
   };
@@ -115,11 +147,13 @@ export async function getClocks(payload) {
   const now = new Date();
   const state = await loadState(issue.id);
   const a = assess(state, now);
+  const tz = await userTimeZone();
   return {
-    issue: issue.key, summary: issue.summary, owner: issue.owner, now: now.toISOString(),
-    awarenessAt: state.anchors?.awareness ?? null,
-    classificationAt: state.anchors?.classification ?? null,
-    clocks: a.obligations.flatMap((o) => o.clocks.map((c) => clockView(o, c, now))),
+    issue: issue.key, summary: issue.summary, owner: issue.owner, timeZone: tz, now: fmtTime(now.toISOString(), tz),
+    awareSince: fmtTime(state.anchors?.awareness, tz),
+    classifiedAt: fmtTime(state.anchors?.classification, tz),
+    clocks: a.obligations.flatMap((o) => o.clocks.map((c) => clockView(o, c, now, tz)))
+      .map(({ dueAt, minutesRemaining, ...rest }) => rest),
     note: NOTE,
   };
 }
@@ -129,13 +163,14 @@ export async function listDue(payload) {
   const hours = Number(payload?.withinHours) > 0 ? Number(payload.withinHours) : 24;
   const now = new Date();
   const horizon = now.getTime() + hours * 3600000;
+  const tz = await userTimeZone();
   const due = [];
   for (const { issueId, issueKey } of await listIncidents()) {
     const state = await loadState(issueId);
     const a = assess(state, now);
     const open = a.obligations.flatMap((o) => o.clocks
       .filter((c) => (c.status === 'running' || c.status === 'overdue') && Date.parse(c.dueAt) <= horizon)
-      .map((c) => clockView(o, c, now)));
+      .map((c) => clockView(o, c, now, tz)));
     if (!open.length) continue;
     const issue = await jiraGet(route`/rest/api/3/issue/${issueId}?fields=summary,assignee`);
     if (!issue) continue; // deleted or not visible to this user
@@ -145,7 +180,8 @@ export async function listDue(payload) {
     }
   }
   due.sort((x, y) => Date.parse(x.dueAt) - Date.parse(y.dueAt));
-  return { now: now.toISOString(), withinHours: hours, count: due.length, due, note: NOTE };
+  return { now: fmtTime(now.toISOString(), tz), timeZone: tz, withinHours: hours, count: due.length,
+    due: due.map(({ dueAt, minutesRemaining, ...rest }) => rest), note: NOTE };
 }
 
 // ---------- what-if ----------
@@ -161,17 +197,19 @@ export async function whatIf(payload) {
     customerImpact: bool(payload?.customerImpact),
   };
   const now = new Date();
+  const tz = await userTimeZone();
   const a = assessIncident({ facts, anchors: { awareness: now.toISOString(), classification: now.toISOString() },
     now, whatIf: true });
   return {
     simulation: true,
-    assumedAwarenessAt: now.toISOString(),
+    timeZone: tz,
+    assumedAwareAt: fmtTime(now.toISOString(), tz),
     factsUsed: facts,
     verdicts: a.obligations.map((o) => ({
       obligation: o.obligation.regime, notifies: o.obligation.recipient, verdict: o.verdict,
       missingEvidence: o.missingEvidence.map((f) => FACT_WORDS[f] ?? f),
-      deadlines: o.clocks.filter((c) => c.dueAt).map((c) => ({ step: c.label, dueAt: c.dueAt,
-        hoursFromAwareness: Math.round((Date.parse(c.dueAt) - now.getTime()) / 3600000) })),
+      deadlines: o.clocks.filter((c) => c.dueAt).map((c) => ({ step: c.label, due: fmtTime(c.dueAt, tz),
+        timeAllowed: fmtDuration((Date.parse(c.dueAt) - now.getTime()) / 60000).replace(' left', '') })),
     })),
     note: `Simulation only: nothing was saved. ${NOTE}`,
   };
