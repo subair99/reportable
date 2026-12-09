@@ -13,6 +13,8 @@ const App = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [filing, setFiling] = useState(undefined);
+  const [space, setSpace] = useState(null);
 
   const call = useCallback(async (name, payload) => {
     setBusy(true);
@@ -37,6 +39,10 @@ const App = () => {
       }));
       setProjects(options);
       setProject(options[0] ?? null);
+      const f = await call('filingSettings');
+      setFiling(f ?? { spaces: [], current: null });
+      const cur = f?.current;
+      setSpace(cur ? { label: `${cur.name} (${cur.key})`, value: cur.id } : null);
     })();
   }, [call]);
 
@@ -114,11 +120,38 @@ const App = () => {
         )}
       </Stack>
 
+      <Stack space="space.150">
+        <Heading size="medium">Filing space</Heading>
+        <Text>Filing packs are Confluence pages, one per incident. Choose the space they go in.</Text>
+        {filing === undefined && <Text>Checking Confluence…</Text>}
+        {filing?.error && (
+          <SectionMessage appearance="warning"><Text>Could not list Confluence spaces: {filing.error}</Text></SectionMessage>
+        )}
+        {filing && !filing.error && (
+          <Stack space="space.100">
+            <Select isDisabled={busy} value={space} onChange={setSpace} placeholder="Choose a Confluence space"
+              options={filing.spaces.map((x) => ({ label: `${x.name} (${x.key})`, value: x.id }))} />
+            <Inline space="space.100" alignBlock="center">
+              <Button appearance="primary" isDisabled={busy || !space || space.value === filing.current?.id}
+                onClick={async () => {
+                  const chosen = filing.spaces.find((x) => x.id === space.value);
+                  const res = await call('setFilingSpace', { space: chosen });
+                  if (res) { setFiling({ ...filing, current: res.current }); setNotice(`Filing packs will go in ${chosen.name}.`); }
+                }}>
+                Save
+              </Button>
+              {filing.current && <Text size="small">Current: {filing.current.name}</Text>}
+            </Inline>
+          </Stack>
+        )}
+      </Stack>
+
       <Stack space="space.100">
-        <Heading size="medium">Try it in 3 steps</Heading>
+        <Heading size="medium">Try it in 4 steps</Heading>
         <Text>1. Load the sample, then open the "start here" incident.</Text>
         <Text>2. In its Reportable panel, change "Personal data affected" to Yes: two verdicts reopen and new 72-hour clocks start.</Text>
         <Text>3. Click "Mark filed" on DORA's initial notification and watch the intermediate report's clock start.</Text>
+        <Text>4. Click "Create filing pack": a Confluence page with every verdict, deadline and draft notice, linked to the issue.</Text>
       </Stack>
     </Stack>
   );

@@ -3,6 +3,7 @@ import api, { route } from '@forge/api';
 import { assessIncident, OBLIGATIONS } from '../engine/index.js';
 import { loadState, saveState, deleteState, freshState, ensureIndexed, setTimeZone } from '../core/store.js';
 import { listProjects, loadSample, removeSample, sampleStatus } from './sample.js';
+import { filingSettings, setFilingSpace, generatePack } from './filing.js';
 
 const resolver = new Resolver();
 
@@ -122,6 +123,15 @@ resolver.define('rememberTimeZone', async (req) => {
   if (tz) await setTimeZone(accountOf(req), tz);
   return { ok: true };
 });
+
+// ---- Confluence filing pack ----
+resolver.define('generatePack', async (req) => {
+  const issue = issueOf(req);
+  await generatePack({ issueId: issue.id, issueKey: issue.key, accountId: accountOf(req) });
+  return respond(issue.id, await loadState(issue.id));
+});
+resolver.define('filingSettings', async () => filingSettings());
+resolver.define('setFilingSpace', async (req) => ({ current: await setFilingSpace(req.payload?.space) }));
 
 // ---- Sample data (global page) ----
 resolver.define('sampleStatus', async () => ({ registry: await sampleStatus() }));

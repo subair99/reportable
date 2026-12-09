@@ -3,7 +3,7 @@ import ForgeReconciler, {
   Button, Checkbox, Heading, Inline, Lozenge, SectionMessage, Select, Stack, Text,
 } from '@forge/react';
 import { rememberTimeZone } from './timezone';
-import { invoke } from '@forge/bridge';
+import { invoke, router } from '@forge/bridge';
 
 // ---------- helpers ----------
 const TRI = [
@@ -241,6 +241,29 @@ const App = () => {
             <Text size="small">Confirmed {when(lastConfirm.confirmedAt)}</Text>
           )}
         </Inline>
+      )}
+
+      {/* ---- Confluence filing pack ---- */}
+      {!sim && (
+        <Stack space="space.050">
+          <Heading size="small">Filing pack</Heading>
+          {state.filingPack ? (
+            <Text size="small">
+              Confluence page in {state.filingPack.spaceName}, version {state.filingPack.version}, updated {when(state.filingPack.updatedAt)}.
+            </Text>
+          ) : (
+            <Text size="small">Creates a Confluence page with verdicts, deadlines, draft notices and the decision history, linked to this issue.</Text>
+          )}
+          <Inline space="space.100" shouldWrap>
+            <Button appearance={state.filingPack ? 'default' : 'primary'} isDisabled={busy}
+              onClick={() => refresh('generatePack')}>
+              {busy ? 'Working…' : state.filingPack ? 'Update filing pack' : 'Create filing pack'}
+            </Button>
+            {state.filingPack?.url && (
+              <Button appearance="link" onClick={() => router.open(state.filingPack.url)}>Open filing pack</Button>
+            )}
+          </Inline>
+        </Stack>
       )}
 
       {/* ---- Clock start ---- */}

@@ -6,23 +6,12 @@ import { loadState, listIncidents, getTimeZone, getLastTimeZone } from './core/s
 
 const NOTE = 'Rules are informational samples with citations; a person confirms every verdict.';
 
-// The caller's time zone: what their browser showed in Reportable, then their profile, then this site's last seen.
+// The caller's time zone: what their browser showed in Reportable, else the last one seen on this site.
 async function userTimeZone(context) {
   const accountId = context?.principal?.accountId ?? context?.accountId ?? null;
   const seen = await getTimeZone(accountId);
-  if (seen) { console.log(`[tz] browser time zone for user: ${seen}`); return seen; }
-  try {
-    const res = await api.asUser().requestJira(route`/rest/api/3/myself`, { headers: { Accept: 'application/json' } });
-    if (res.ok) {
-      const me = await res.json();
-      console.log(`[tz] profile timeZone=${me.timeZone}`);
-      if (me.timeZone && me.timeZone !== 'UTC' && me.timeZone !== 'Etc/UTC') return me.timeZone;
-    } else {
-      console.log(`[tz] /myself returned ${res.status}`);
-    }
-  } catch (e) { console.log(`[tz] profile lookup failed: ${e?.message ?? e}`); }
+  if (seen) return seen;
   const last = await getLastTimeZone();
-  console.log(`[tz] using last seen on site: ${last ?? 'UTC'}`);
   return last ?? 'UTC';
 }
 

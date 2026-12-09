@@ -184,6 +184,9 @@ permissions:
     - read:graph:team:atlassian
     - read:graph:deployment:external
     - read:graph:page:confluence
+    - read:space:confluence
+    - read:page:confluence
+    - write:page:confluence
 app:
   runtime:
     name: nodejs24.x
