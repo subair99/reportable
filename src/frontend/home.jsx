@@ -5,6 +5,55 @@ import ForgeReconciler, {
 import { rememberTimeZone } from './timezone';
 import { invoke, router } from '@forge/bridge';
 
+const when = (iso) => new Date(iso).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+function left(ms) {
+  const abs = Math.abs(ms);
+  const d = Math.floor(abs / 86400000);
+  const h = Math.floor((abs % 86400000) / 3600000);
+  const m = Math.floor((abs % 3600000) / 60000);
+  const t = d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+  return ms < 0 ? `overdue ${t}` : `${t} left`;
+}
+
+const badge = (ms) => (ms < 0 ? 'removed' : ms <= 86400000 ? 'moved' : 'inprogress');
+
+const Overview = ({ data, nowMs, busy, onFile, onRefresh }) => {
+  if (data === undefined) return <Text>Loading open deadlines…</Text>;
+  if (!data) return null;
+  const { items, counts } = data;
+  return (
+    <Stack space="space.150">
+      <Inline space="space.100" alignBlock="center">
+        <Heading size="medium">Open deadlines</Heading>
+        <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={onRefresh}>Refresh</Button>
+      </Inline>
+      {!items.length && <Text>No notification clocks are running.</Text>}
+      {items.length > 0 && (
+        <SectionMessage appearance={counts.overdue ? 'error' : counts.within24h ? 'warning' : 'information'}
+          title={`${counts.overdue} overdue · ${counts.within24h} due within 24 hours · ${counts.total} open across ${counts.incidents} incident${counts.incidents === 1 ? '' : 's'}`}>
+          <Text>Most urgent first. Times are in your time zone.</Text>
+        </SectionMessage>
+      )}
+      {items.map((i) => {
+        const ms = Date.parse(i.dueAt) - nowMs;
+        return (
+          <Stack key={`${i.issueId}-${i.obligationId}-${i.stepId}`} space="space.0">
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              <Lozenge appearance={badge(ms)}>{left(ms)}</Lozenge>
+              <Button appearance="link" spacing="compact" onClick={() => router.navigate(`/browse/${i.issueKey}`)}>{i.issueKey}</Button>
+              <Text weight="bold">{i.regime}</Text>
+              <Text>{i.label} → {i.recipient}</Text>
+              <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => onFile(i)}>Mark filed</Button>
+            </Inline>
+            <Text size="small">Due {when(i.dueAt)} · Owner: {i.owner} · {i.summary}</Text>
+          </Stack>
+        );
+      })}
+    </Stack>
+  );
+};
+
 const App = () => {
   useEffect(() => { rememberTimeZone(); }, []);
   const [registry, setRegistry] = useState(undefined);
@@ -14,6 +63,8 @@ const App = () => {
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [filing, setFiling] = useState(undefined);
+  const [ov, setOv] = useState(undefined);
+  const [nowMs, setNowMs] = useState(Date.now());
   const [space, setSpace] = useState(null);
 
   const call = useCallback(async (name, payload) => {
@@ -30,7 +81,24 @@ const App = () => {
   }, []);
 
   useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  const loadOverview = useCallback(async () => {
+    const res = await call('overview');
+    setOv(res ?? null);
+    setNowMs(Date.now());
+  }, [call]);
+
+  const fileFromOverview = async (i) => {
+    const res = await call('overviewMarkFiled', { issueId: i.issueId, obligationId: i.obligationId, stepId: i.stepId });
+    if (res) { setOv(res); setNotice(`Marked filed: ${i.issueKey} ${i.regime}, ${i.label}.`); }
+  };
+
+  useEffect(() => {
     (async () => {
+      await loadOverview();
       const s = await call('sampleStatus');
       setRegistry(s?.registry ?? null);
       const p = await call('listProjects');
@@ -44,13 +112,14 @@ const App = () => {
       const cur = f?.current;
       setSpace(cur ? { label: `${cur.name} (${cur.key})`, value: cur.id } : null);
     })();
-  }, [call]);
+  }, [call, loadOverview]);
 
   const load = async () => {
     const res = await call('loadSample', { projectKey: project?.value });
     if (res) {
       setRegistry(res.registry);
       setNotice(null);
+      loadOverview();
     }
   };
 
@@ -58,6 +127,7 @@ const App = () => {
     const res = await call('removeSample');
     if (res) {
       setRegistry(null);
+      loadOverview();
       const failed = res.result?.failed ?? [];
       setNotice(failed.length
         ? `Removed ${res.result.removed}. Could not delete: ${failed.map((f) => `${f.key} (${f.error})`).join('; ')}`
@@ -76,6 +146,8 @@ const App = () => {
 
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {notice && <SectionMessage appearance="information"><Text>{notice}</Text></SectionMessage>}
+
+      <Overview data={ov} nowMs={nowMs} busy={busy} onFile={fileFromOverview} onRefresh={loadOverview} />
 
       <Stack space="space.150">
         <Heading size="medium">Sample fintech demo</Heading>

@@ -2,7 +2,7 @@
 // decision history and draft notices. Re-running updates the same page (new version).
 import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
-import { assessIncident } from '../engine/index.js';
+import { assessIncident, OBLIGATIONS } from '../engine/index.js';
 import { loadState, saveState, getTimeZone, getLastTimeZone } from '../core/store.js';
 
 const SPACE_KEY = 'filing-space';
@@ -34,7 +34,11 @@ const cond = (c) => {
   if ('eq' in c) return c.eq === true ? l : `${l}: ${show(c.eq)}`;
   return l;
 };
-const cite = (c) => (/^https?:\/\//.test(c ?? '') ? `<a href="${esc(c)}">Source</a>` : esc(c || 'Sample contract clause (demo data)'));
+const cite = (c, label = 'Source') => (/^https?:\/\//.test(c ?? '')
+  ? `<a href="${esc(c)}">${esc(label)}</a>` : esc(c || 'Sample contract clause (demo data)'));
+const ruleOf = (id) => OBLIGATIONS.find((o) => o.id === id);
+const regimeOf = (id) => ruleOf(id)?.regime ?? id;
+const stepOf = (id, stepId) => ruleOf(id)?.steps.find((x) => x.id === stepId)?.label ?? stepId;
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const show = (v) => (v === true ? 'Yes' : v === false ? 'No' : v == null ? 'Unknown'
   : Array.isArray(v) ? (v.join(', ') || 'none') : String(v));
@@ -97,17 +101,32 @@ export async function setFilingSpace(space) {
 // ---------- page content ----------
 function draftNotice(o, ctx) {
   const step = o.clocks.find((c) => c.status === 'running' || c.status === 'overdue') ?? o.clocks[0];
-  const facts = Object.entries(ctx.facts).filter(([k, v]) => k !== 'contractServices' && v !== null && v !== undefined)
-    .map(([k, v]) => `${FACT_LABEL[k] ?? k}: ${show(v)}`).join('; ');
-  return `<h3>${esc(o.obligation.regime)}: ${esc(step?.label ?? 'Notification')}</h3>
+  // Only the facts this obligation's rule depends on.
+  const rule = ruleOf(o.obligationId);
+  const keys = [...new Set((rule?.when?.all ?? []).flatMap((c) => [c.fact, c.includesFact]).filter(Boolean))]
+    .filter((k) => k !== 'contractServices');
+  if (!keys.includes('service')) keys.unshift('service');
+  const facts = keys.map((k) => `<li>${esc(FACT_LABEL[k] ?? k)}: ${esc(show(ctx.facts[k]))}</li>`).join('');
+  const head = `<h3>${esc(o.obligation.regime)}: ${esc(step?.label ?? 'Notification')}</h3>
 <p><strong>To:</strong> ${esc(o.obligation.recipient)}<br/>
 <strong>Subject:</strong> ${esc(step?.label ?? 'Incident notification')}, ${esc(ctx.issueKey)}<br/>
-<strong>Due:</strong> ${esc(fmt(step?.dueAt, ctx.tz))}</p>
-<p>[Organisation name] gives notice of an incident affecting ${esc(show(ctx.facts.service))}.
-We became aware of it on ${esc(fmt(ctx.anchors.awareness, ctx.tz))}.
-Current facts: ${esc(facts)}.</p>
-<p>Containment and next steps: [describe]. Contact: ${esc(ctx.owner)}, [email], [phone].</p>
+<strong>Due:</strong> ${esc(fmt(step?.dueAt, ctx.tz))}</p>`;
+  if (o.obligation.kind === 'contractual') {
+    return `${head}
+<p>Dear [merchant contact],</p>
+<p>Under the incident-notice clause of our agreement, we are letting you know about an incident affecting
+${esc(show(ctx.facts.service))}, a service we provide to you. We became aware of it on ${esc(fmt(ctx.anchors.awareness, ctx.tz))}.</p>
+<p>What we know so far:</p><ul>${facts}</ul>
+<p>Impact on your customers: [describe]. What we are doing: [describe]. Next update by: [time].</p>
+<p>Contact: ${esc(ctx.owner)}, [email], [phone].</p>
 <p><em>Basis: ${cite(o.obligation.citation)}</em></p>`;
+  }
+  return `${head}
+<p>[Organisation name] notifies ${esc(o.obligation.recipient)} of an incident affecting ${esc(show(ctx.facts.service))}.
+We became aware of it on ${esc(fmt(ctx.anchors.awareness, ctx.tz))}.</p>
+<p>Facts relevant to this notification:</p><ul>${facts}</ul>
+<p>Containment and next steps: [describe]. Contact: ${esc(ctx.owner)}, [email], [phone].</p>
+<p><em>Basis: ${esc(o.obligation.regime)} (${cite(o.obligation.citation, 'source')})</em></p>`;
 }
 
 function buildPage({ issueKey, summary, owner, state, assessment, tz, generatedBy }) {
@@ -153,8 +172,10 @@ function buildPage({ issueKey, summary, owner, state, assessment, tz, generatedB
   const describe = (h) => {
     if (h.action === 'facts') return `Facts changed: ${Object.entries(h.changes ?? {}).map(([k, v]) => `${FACT_LABEL[k] ?? k} → ${show(v)}`).join('; ')}`;
     if (h.action === 'anchor') return `${h.name === 'awareness' ? 'Awareness' : 'Classification'} time set to ${fmt(h.at, tz)} (${h.source})`;
-    if (h.action === 'confirm') return `Verdicts confirmed: ${(h.verdicts ?? []).map(([id, v]) => `${id} ${v}`).join(', ')}`;
-    if (h.action === 'filed') return `Marked filed: ${h.obligationId} / ${h.stepId}`;
+    if (h.action === 'confirm') return `Verdicts confirmed: ${(h.verdicts ?? []).map(([id, v]) =>
+      `${regimeOf(id)} ${v === 'not_reportable' ? 'not reportable' : v === 'needs_human' ? 'needs a human call' : 'reportable'}`).join('; ')}`;
+    if (h.action === 'filed') return `Marked filed: ${regimeOf(h.obligationId)}, ${stepOf(h.obligationId, h.stepId)}${h.via ? ` (${h.via})` : ''}`;
+    if (h.action === 'sample') return 'Sample incident created';
     if (h.action === 'pack') return `Filing pack ${h.updated ? 'updated' : 'created'}`;
     return h.note ?? h.action;
   };

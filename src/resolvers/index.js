@@ -4,6 +4,7 @@ import { assessIncident, OBLIGATIONS } from '../engine/index.js';
 import { loadState, saveState, deleteState, freshState, ensureIndexed, setTimeZone } from '../core/store.js';
 import { listProjects, loadSample, removeSample, sampleStatus } from './sample.js';
 import { filingSettings, setFilingSpace, generatePack } from './filing.js';
+import { overview, markFiledFromOverview } from './overview.js';
 
 const resolver = new Resolver();
 
@@ -132,6 +133,14 @@ resolver.define('generatePack', async (req) => {
 });
 resolver.define('filingSettings', async () => filingSettings());
 resolver.define('setFilingSpace', async (req) => ({ current: await setFilingSpace(req.payload?.space) }));
+
+// ---- All-incidents overview (global page) ----
+resolver.define('overview', async () => overview());
+resolver.define('overviewMarkFiled', async (req) => {
+  const { issueId, obligationId, stepId } = req.payload ?? {};
+  if (!issueId || !obligationId || !stepId) throw new Error('Missing deadline details');
+  return markFiledFromOverview({ issueId: String(issueId), obligationId, stepId, accountId: accountOf(req) });
+});
 
 // ---- Sample data (global page) ----
 resolver.define('sampleStatus', async () => ({ registry: await sampleStatus() }));
