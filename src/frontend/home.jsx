@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Heading, Inline, Lozenge, SectionMessage, Select, Stack, Text,
 } from '@forge/react';
+import { rememberTimeZone } from './timezone';
 import { invoke, router } from '@forge/bridge';
 
 const App = () => {
+  useEffect(() => { rememberTimeZone(); }, []);
   const [registry, setRegistry] = useState(undefined);
   const [projects, setProjects] = useState([]);
   const [project, setProject] = useState(null);

@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver';
 import api, { route } from '@forge/api';
 import { assessIncident, OBLIGATIONS } from '../engine/index.js';
-import { loadState, saveState, deleteState, freshState, ensureIndexed } from '../core/store.js';
+import { loadState, saveState, deleteState, freshState, ensureIndexed, setTimeZone } from '../core/store.js';
 import { listProjects, loadSample, removeSample, sampleStatus } from './sample.js';
 
 const resolver = new Resolver();
@@ -115,6 +115,12 @@ resolver.define('resetIncident', async (req) => {
   const issue = issueOf(req);
   await deleteState(issue.id);
   return respond(issue.id, freshState());
+});
+
+resolver.define('rememberTimeZone', async (req) => {
+  const tz = req.payload?.timeZone;
+  if (tz) await setTimeZone(accountOf(req), tz);
+  return { ok: true };
 });
 
 // ---- Sample data (global page) ----

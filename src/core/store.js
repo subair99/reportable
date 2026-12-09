@@ -50,3 +50,18 @@ export async function ensureIndexed(issueId, issueKey) {
   if (index[issueId] === issueKey) return;
   await saveState(issueId, state, { issueKey });
 }
+
+// Display time zone per user (from the browser), plus the last one seen on this site.
+export async function setTimeZone(accountId, tz) {
+  new Intl.DateTimeFormat('en-GB', { timeZone: tz }); // throws if invalid
+  if (accountId) await kvs.set(`tz-${accountId}`, tz);
+  await kvs.set('tz-last', tz);
+}
+
+export async function getTimeZone(accountId) {
+  return (accountId && (await kvs.get(`tz-${accountId}`))) || null;
+}
+
+export async function getLastTimeZone() {
+  return (await kvs.get('tz-last')) || null;
+}

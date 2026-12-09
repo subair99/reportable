@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import ForgeReconciler, {
   Button, Checkbox, Heading, Inline, Lozenge, SectionMessage, Select, Stack, Text,
 } from '@forge/react';
+import { rememberTimeZone } from './timezone';
 import { invoke } from '@forge/bridge';
 
 // ---------- helpers ----------
@@ -84,6 +85,7 @@ function summarise(assessment, nowMs) {
 
 // ---------- panel ----------
 const App = () => {
+  useEffect(() => { rememberTimeZone(); }, []);
   const [data, setData] = useState(null);
   const [sim, setSim] = useState(null);
   const [busy, setBusy] = useState(false);

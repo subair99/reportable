@@ -2,24 +2,28 @@
 // Verdicts and deadlines always come from the engine, never from the model.
 import api, { route } from '@forge/api';
 import { OBLIGATIONS, assessIncident } from './engine/index.js';
-import { loadState, listIncidents } from './core/store.js';
+import { loadState, listIncidents, getTimeZone, getLastTimeZone } from './core/store.js';
 
 const NOTE = 'Rules are informational samples with citations; a person confirms every verdict.';
 
-// The caller's time zone from their Jira profile, so answers need no conversion.
-async function userTimeZone() {
+// The caller's time zone: what their browser showed in Reportable, then their profile, then this site's last seen.
+async function userTimeZone(context) {
+  const accountId = context?.principal?.accountId ?? context?.accountId ?? null;
+  const seen = await getTimeZone(accountId);
+  if (seen) { console.log(`[tz] browser time zone for user: ${seen}`); return seen; }
   try {
     const res = await api.asUser().requestJira(route`/rest/api/3/myself`, { headers: { Accept: 'application/json' } });
     if (res.ok) {
       const me = await res.json();
-      console.log(`[tz] /myself ok, timeZone=${me.timeZone}, locale=${me.locale}`);
-      const tz = me.timeZone;
-      if (tz) { new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return tz; }
+      console.log(`[tz] profile timeZone=${me.timeZone}`);
+      if (me.timeZone && me.timeZone !== 'UTC' && me.timeZone !== 'Etc/UTC') return me.timeZone;
     } else {
       console.log(`[tz] /myself returned ${res.status}`);
     }
-  } catch (e) { console.log(`[tz] lookup failed: ${e?.message ?? e}`); }
-  return 'UTC';
+  } catch (e) { console.log(`[tz] profile lookup failed: ${e?.message ?? e}`); }
+  const last = await getLastTimeZone();
+  console.log(`[tz] using last seen on site: ${last ?? 'UTC'}`);
+  return last ?? 'UTC';
 }
 
 function fmtTime(iso, tz) {
@@ -128,13 +132,13 @@ function clockView(o, c, now, tz) {
 const noIssue = { error: 'Tell me which incident: give an issue key such as CLSD-8, or ask from inside the issue.' };
 
 // ---------- get-verdict ----------
-export async function getVerdict(payload) {
+export async function getVerdict(payload, context) {
   const issue = await resolveIssue(payload);
   if (!issue) return noIssue;
   if (issue.error) return issue;
   const state = await loadState(issue.id);
   const a = assess(state);
-  const tz = await userTimeZone();
+  const tz = await userTimeZone(context);
   return {
     issue: issue.key, summary: issue.summary, owner: issue.owner, timeZone: tz,
     awareSince: fmtTime(state.anchors?.awareness, tz),
@@ -144,14 +148,14 @@ export async function getVerdict(payload) {
 }
 
 // ---------- get-clocks ----------
-export async function getClocks(payload) {
+export async function getClocks(payload, context) {
   const issue = await resolveIssue(payload);
   if (!issue) return noIssue;
   if (issue.error) return issue;
   const now = new Date();
   const state = await loadState(issue.id);
   const a = assess(state, now);
-  const tz = await userTimeZone();
+  const tz = await userTimeZone(context);
   return {
     issue: issue.key, summary: issue.summary, owner: issue.owner, timeZone: tz, now: fmtTime(now.toISOString(), tz),
     awareSince: fmtTime(state.anchors?.awareness, tz),
@@ -163,11 +167,11 @@ export async function getClocks(payload) {
 }
 
 // ---------- list-due ----------
-export async function listDue(payload) {
+export async function listDue(payload, context) {
   const hours = Number(payload?.withinHours) > 0 ? Number(payload.withinHours) : 24;
   const now = new Date();
   const horizon = now.getTime() + hours * 3600000;
-  const tz = await userTimeZone();
+  const tz = await userTimeZone(context);
   const due = [];
   for (const { issueId, issueKey } of await listIncidents()) {
     const state = await loadState(issueId);
@@ -189,7 +193,7 @@ export async function listDue(payload) {
 }
 
 // ---------- what-if ----------
-export async function whatIf(payload) {
+export async function whatIf(payload, context) {
   const facts = {
     contractServices: ['card-auth', 'payments-api'],
     jurisdictions: String(payload?.countries ?? '').split(/[,\s]+/).map((s) => s.trim().toUpperCase()).filter(Boolean),
@@ -201,7 +205,7 @@ export async function whatIf(payload) {
     customerImpact: bool(payload?.customerImpact),
   };
   const now = new Date();
-  const tz = await userTimeZone();
+  const tz = await userTimeZone(context);
   const a = assessIncident({ facts, anchors: { awareness: now.toISOString(), classification: now.toISOString() },
     now, whatIf: true });
   return {
