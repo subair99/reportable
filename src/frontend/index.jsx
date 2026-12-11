@@ -229,6 +229,29 @@ const App = () => {
         );
       })}
 
+      {/* ---- Precedent ---- */}
+      {!sim && (data.precedents ?? []).length > 0 && (
+        <Stack space="space.100">
+          <Heading size="small">Similar incidents</Heading>
+          {data.precedents.map((p) => (
+            <Stack key={p.issueId} space="space.0">
+              <Inline space="space.100" alignBlock="center" shouldWrap>
+                <Button appearance="link" spacing="compact" onClick={() => router.navigate(`/browse/${p.issueKey}`)}>{p.issueKey}</Button>
+                <Text>{[p.awareAt && new Date(p.awareAt).toLocaleDateString([], { month: 'long', year: 'numeric' }), ...p.same].filter(Boolean).join(' · ')}</Text>
+              </Inline>
+              {p.summary && <Text size="small">{p.summary}</Text>}
+              <Text size="small">Decided then: {p.verdictText}</Text>
+              {p.reason && <Text size="small">Reason recorded: {p.reason}</Text>}
+              <Text size="small">
+                {p.differs.length
+                  ? `What differs now: ${p.differs.map((d) => d.text).join('; ')}`
+                  : 'No differences in the recorded facts: the same verdicts would be expected.'}
+              </Text>
+            </Stack>
+          ))}
+        </Stack>
+      )}
+
       {/* ---- Actions ---- */}
       {!sim && (
         <Inline space="space.100" alignBlock="center" shouldWrap>

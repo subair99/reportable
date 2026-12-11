@@ -42,11 +42,12 @@ const Overview = ({ data, nowMs, busy, onFile, onRefresh }) => {
             <Inline space="space.100" alignBlock="center" shouldWrap>
               <Lozenge appearance={badge(ms)}>{left(ms)}</Lozenge>
               <Button appearance="link" spacing="compact" onClick={() => router.navigate(`/browse/${i.issueKey}`)}>{i.issueKey}</Button>
-              <Text weight="bold">{i.regime}</Text>
-              <Text>{i.label} → {i.recipient}</Text>
+              <Text>{`${i.regime}: ${i.label} → ${i.recipient}`}</Text>
+            </Inline>
+            <Inline space="space.100" alignBlock="center" shouldWrap>
+              <Text size="small">Due {when(i.dueAt)} · Owner: {i.owner} · {i.summary}</Text>
               <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => onFile(i)}>Mark filed</Button>
             </Inline>
-            <Text size="small">Due {when(i.dueAt)} · Owner: {i.owner} · {i.summary}</Text>
           </Stack>
         );
       })}

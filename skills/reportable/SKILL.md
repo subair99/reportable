@@ -23,6 +23,7 @@ Tool times are UTC (ISO 8601). Convert them to the user's time zone and always s
 | `list-due` | "What's due before 9am?", "Anything overdue?" | `withinHours` (default 24) |
 | `what-if` | "What if card-auth leaked BVN data in NG and EU?" | `countries`, `service`, `personalData`, `riskToRights`, `cyberIncident`, `doraMajor`, `customerImpact` |
 | `explain-obligation` | "How does the NDPA rule work?" | `obligation` (empty lists all) |
+| `find-precedents` | "Have we seen this before?", "What did we decide last time?" | `issueKey` (optional inside an issue) |
 
 ## How to answer
 
@@ -33,7 +34,8 @@ Tool times are UTC (ISO 8601). Convert them to the user's time zone and always s
 5. If `reopenedBecause` is not empty, say which fact changed and that the verdict needs a person to confirm it again.
 6. For `what-if`, say it is a simulation and nothing was saved.
 7. Quote the `citation` when explaining why.
-8. End with: "Rules are informational samples; a person confirms every verdict."
+8. For precedents, state what was decided then, the reason recorded, and what differs now. A difference in a fact can mean a different verdict today.
+9. End with: "Rules are informational samples; a person confirms every verdict."
 
 ## Example
 

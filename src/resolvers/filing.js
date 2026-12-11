@@ -4,6 +4,7 @@ import api, { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { assessIncident, OBLIGATIONS } from '../engine/index.js';
 import { loadState, saveState, getTimeZone, getLastTimeZone } from '../core/store.js';
+import { findPrecedents } from '../core/precedent.js';
 
 const SPACE_KEY = 'filing-space';
 
@@ -129,7 +130,7 @@ We became aware of it on ${esc(fmt(ctx.anchors.awareness, ctx.tz))}.</p>
 <p><em>Basis: ${esc(o.obligation.regime)} (${cite(o.obligation.citation, 'source')})</em></p>`;
 }
 
-function buildPage({ issueKey, summary, owner, state, assessment, tz, generatedBy }) {
+function buildPage({ issueKey, summary, owner, state, assessment, tz, generatedBy, precedents = [] }) {
   const ctx = { issueKey, owner, tz, facts: state.facts, anchors: state.anchors };
   const obs = assessment.obligations;
   const counts = obs.reduce((a, o) => ({ ...a, [o.verdict]: (a[o.verdict] ?? 0) + 1 }), {});
@@ -164,7 +165,7 @@ function buildPage({ issueKey, summary, owner, state, assessment, tz, generatedB
     obs.filter((o) => o.clocks.length).flatMap((o) => o.clocks.map((c) => [
       esc(o.obligation.regime), esc(c.label), lozenge(STATUS[c.status] ?? ['Grey', c.status]),
       esc(c.dueAt ? fmt(c.dueAt, tz) : c.reason ?? '—'), esc(c.filedAt ? fmt(c.filedAt, tz) : '—'),
-      esc(c.bindingLimit ? `${c.bindingLimit.anchor}${c.bindingLimit.hours ? ` + ${c.bindingLimit.hours} h` : ''}${c.bindingLimit.months ? ` + ${c.bindingLimit.months} month` : ''}` : '—'),
+      esc(c.bindingLimit ? `${c.bindingLimit.anchor === 'previous' ? 'previous filing' : c.bindingLimit.anchor}${c.bindingLimit.hours ? ` + ${c.bindingLimit.hours} h` : ''}${c.bindingLimit.months ? ` + ${c.bindingLimit.months} month` : ''}` : '—'),
     ])));
 
   const facts = table(['Fact', 'Value'], Object.entries(FACT_LABEL).map(([k, l]) => [esc(l), esc(show(state.facts[k]))]));
@@ -182,12 +183,20 @@ function buildPage({ issueKey, summary, owner, state, assessment, tz, generatedB
   const history = table(['When', 'Who', 'What'], (state.history ?? []).slice(-30).reverse()
     .map((h) => [esc(fmt(h.at, tz)), user(h.by), esc(describe(h))]));
 
+  const precedentHtml = precedents.length
+    ? table(['Incident', 'When', 'Why similar', 'Decided then', 'Reason recorded', 'What differs now'], precedents.map((p) => [
+      esc(`${p.issueKey}${p.summary ? `: ${p.summary}` : ''}`), esc(fmt(p.awareAt, tz)), esc(p.same.join(', ')),
+      esc(p.verdictText), esc(p.reason ?? '—'), esc(p.differs.length ? p.differs.map((d) => d.text).join('; ') : 'No differences in recorded facts'),
+    ]))
+    : '<p>No similar incidents with confirmed decisions were found.</p>';
+
   const reportable = obs.filter((o) => o.verdict === 'reportable');
   return `${panel('info', `<p>Prepared by Reportable from Jira issue ${esc(issueKey)}. Rules are informational samples with citations; a person confirms every verdict. Review every draft before sending.</p>`)}
 <h2>Overview</h2>${overview}
 <h2>Obligations and verdicts</h2>${obligations}
 <h2>Deadlines</h2>${deadlines}
 <h2>Facts relied on</h2>${facts}
+<h2>Precedents considered</h2>${precedentHtml}
 <h2>Draft notices</h2>${reportable.length ? reportable.map((o) => draftNotice(o, ctx)).join('') : '<p>No reportable obligations.</p>'}
 <h2>Decision history</h2>${history}`;
 }
@@ -213,7 +222,8 @@ export async function generatePack({ issueId, issueKey, accountId }) {
     previousDecisions: state.decisions, now: new Date() });
   const title = `Reportable filing pack: ${key}`;
   const body = { representation: 'storage',
-    value: buildPage({ issueKey: key, summary: issue.fields?.summary ?? '', owner, state, assessment, tz, generatedBy: accountId }) };
+    value: buildPage({ issueKey: key, summary: issue.fields?.summary ?? '', owner, state, assessment, tz, generatedBy: accountId,
+      precedents: await findPrecedents(issueId, state.facts).catch(() => []) }) };
 
   let page = null;
   if (existing?.pageId && existing.spaceId === space.id) {

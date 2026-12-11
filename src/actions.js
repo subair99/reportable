@@ -3,6 +3,7 @@
 import api, { route } from '@forge/api';
 import { OBLIGATIONS, assessIncident } from './engine/index.js';
 import { loadState, listIncidents, getTimeZone, getLastTimeZone } from './core/store.js';
+import { findPrecedents as matchPrecedents } from './core/precedent.js';
 
 const NOTE = 'Rules are informational samples with citations; a person confirms every verdict.';
 
@@ -209,6 +210,25 @@ export async function whatIf(payload, context) {
         timeAllowed: fmtDuration((Date.parse(c.dueAt) - now.getTime()) / 60000).replace(' left', '') })),
     })),
     note: `Simulation only: nothing was saved. ${NOTE}`,
+  };
+}
+
+// ---------- find-precedents ----------
+export async function findPrecedents(payload, context) {
+  const issue = await resolveIssue(payload);
+  if (!issue) return noIssue;
+  if (issue.error) return issue;
+  const state = await loadState(issue.id);
+  const tz = await userTimeZone(context);
+  const found = await matchPrecedents(issue.id, state.facts);
+  return {
+    issue: issue.key,
+    count: found.length,
+    precedents: found.map((p) => ({
+      issue: p.issueKey, summary: p.summary, aware: fmtTime(p.awareAt, tz), whySimilar: p.same,
+      decidedThen: p.verdictText, reasonRecorded: p.reason, differsNow: p.differs.map((d) => d.text),
+    })),
+    note: found.length ? NOTE : 'No earlier incident with confirmed decisions looks similar.',
   };
 }
 

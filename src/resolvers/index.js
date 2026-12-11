@@ -5,6 +5,7 @@ import { loadState, saveState, deleteState, freshState, ensureIndexed, setTimeZo
 import { listProjects, loadSample, removeSample, sampleStatus } from './sample.js';
 import { filingSettings, setFilingSpace, generatePack } from './filing.js';
 import { overview, markFiledFromOverview } from './overview.js';
+import { findPrecedents } from '../core/precedent.js';
 
 const resolver = new Resolver();
 
@@ -57,7 +58,8 @@ async function respond(issueId, state) {
     facts: state.facts, anchors: state.anchors, filings: state.filings,
     previousDecisions: state.decisions, now: new Date(),
   });
-  return { state, assessment, evidence: await evidenceFor(issueId), obligationCount: OBLIGATIONS.length };
+  const precedents = await findPrecedents(issueId, state.facts).catch(() => []);
+  return { state, assessment, evidence: await evidenceFor(issueId), precedents, obligationCount: OBLIGATIONS.length };
 }
 
 async function mutate(req, fn) {

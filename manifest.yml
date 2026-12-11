@@ -32,6 +32,8 @@ modules:
           and pass it as withinHours. For example, "before 9am" means the hours until the next 09:00 for the user.
         - Use what-if for hypothetical incidents. Say that it is a simulation and nothing was saved.
         - Use explain-obligation to explain how a notification rule works.
+        - Use find-precedents when asked about similar or earlier incidents. Say what was decided then, the reason
+          recorded, and what differs now.
         - Inside a Jira issue, call actions without an issue key. Otherwise ask for the issue key, for example CLSD-8.
         - Actions return times already in the user's time zone. Show the due, filed and timeLeft values as returned.
         - Put the earliest due time first and include the owner when the action returns one.
@@ -42,13 +44,14 @@ modules:
         - What's due in the next 24 hours, and who owns it?
         - Why does this incident need a notification?
         - Simulate a card-auth incident with personal data in NG and EU
-        - Explain the NDPA notification rule
+        - Have we seen an incident like this before?
       actions:
         - get-verdict
         - get-clocks
         - list-due
         - what-if
         - explain-obligation
+        - find-precedents
   rovo:mcp:
     - key: reportable-mcp
       name: Reportable tools
@@ -58,6 +61,7 @@ modules:
         - list-due
         - what-if
         - explain-obligation
+        - find-precedents
   action:
     - key: get-verdict
       name: Get reportability verdict
@@ -154,6 +158,19 @@ modules:
           type: string
           required: false
           description: Name or part of it, for example DORA, NDPA, GDPR, CERT or contract.
+    - key: find-precedents
+      name: Find similar incidents
+      function: find-precedents-fn
+      actionVerb: GET
+      description: |
+        Finds earlier incidents with confirmed decisions that are similar to one incident (same service, regions and facts),
+        with what was decided then, the reason recorded, and what differs now.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: Jira issue key such as CLSD-8. Leave empty when asking about the current issue.
   function:
     - key: resolver
       handler: index.handler
@@ -167,6 +184,8 @@ modules:
       handler: index.whatIf
     - key: explain-obligation-fn
       handler: index.explainObligation
+    - key: find-precedents-fn
+      handler: index.findPrecedents
 resources:
   - key: main
     path: src/frontend/index.jsx
