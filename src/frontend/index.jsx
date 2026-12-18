@@ -61,15 +61,23 @@ function duration(ms) {
   return [d && `${d}d`, (d || h) && `${h}h`, `${m}m`].filter(Boolean).join(' ');
 }
 
+function short(ms) {
+  const abs = Math.abs(ms);
+  const d = Math.floor(abs / 86400000);
+  const h = Math.floor((abs % 86400000) / 3600000);
+  const m = Math.floor((abs % 3600000) / 60000);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+
 function clockBadge(c, nowMs) {
   if (c.status === 'filed') return { appearance: 'success', text: 'Filed' };
   if (c.status === 'filed_late') return { appearance: 'removed', text: 'Filed late' };
   if (c.status === 'waiting') return { appearance: 'default', text: c.reason };
   const left = Date.parse(c.dueAt) - nowMs;
-  if (left < 0) return { appearance: 'removed', text: `Overdue ${duration(left)}` };
+  if (left < 0) return { appearance: 'removed', text: `Overdue ${short(left)}` };
   return {
     appearance: c.escalation >= 2 ? 'removed' : c.escalation === 1 ? 'moved' : 'inprogress',
-    text: `Due in ${duration(left)}`,
+    text: `${short(left)} left`,
   };
 }
 

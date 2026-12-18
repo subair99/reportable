@@ -83,14 +83,16 @@ export async function loadSample(projectKey, accountId) {
 
   try {
     // 1. Precedent: an earlier card-auth incident ruled not reportable (no personal data).
-    const past = await createIssue(projectKey, type.id, '[Sample] Card auth latency spike (March): no customer data exposed');
+    const pastAt = new Date(now.getTime() - 260 * 86400000);
+    const pastMonth = pastAt.toLocaleString('en-GB', { month: 'long', timeZone: 'UTC' });
+    const past = await createIssue(projectKey, type.id, `[Sample] Card auth latency spike (${pastMonth}): no customer data exposed`);
     created.push(past);
     await addComment(past.key, 'DPO review: logs checked, no personal data exposed. Not reportable under NDPA or GDPR.');
     const pastFacts = { jurisdictions: ['NG', 'EU'], service: 'card-auth', contractServices: CONTRACT,
       personalData: false, riskToRights: false, cyberIncident: false, doraMajor: false, customerImpact: true };
     await saveState(past.id, stateFor({
       facts: pastFacts,
-      anchors: { awareness: new Date(now.getTime() - 260 * 86400000).toISOString() },
+      anchors: { awareness: pastAt.toISOString() },
       anchorSources: { awareness: 'sample data' },
       decisions: confirmed(pastFacts, accountId, iso, 'No personal data in logs (DPO review)'),
       filings: { 'sample-merchant-contract': { initial: new Date(now.getTime() - 259.6 * 86400000).toISOString() } },
