@@ -92,6 +92,7 @@ const App = () => {
   const [error, setError] = useState(null);
   const [nowMs, setNowMs] = useState(Date.now());
   const [showFacts, setShowFacts] = useState(null); // null = decide from data
+  const [confirming, setConfirming] = useState(null); // 'obligationId/stepId' awaiting confirmation
 
   const call = useCallback(async (name, payload) => {
     setBusy(true);
@@ -205,15 +206,34 @@ const App = () => {
             {o.clocks.map((c) => {
               const b = clockBadge(c, nowMs);
               const canFile = !sim && (c.status === 'running' || c.status === 'overdue');
+              const id = `${o.obligationId}/${c.stepId}`;
+              // Only the most recent filing of an obligation can be undone, so a chain is never half-undone.
+              const filedTimes = Object.values(state.filings?.[o.obligationId] ?? {}).map((t) => Date.parse(t));
+              const canUndo = !sim && c.filedAt && Date.parse(c.filedAt) === Math.max(...filedTimes);
               return (
                 <Stack key={c.stepId} space="space.0">
-                  <Inline space="space.100" alignBlock="center">
+                  <Inline space="space.100" alignBlock="center" shouldWrap>
                     <Text>{c.label}</Text>
                     <Lozenge appearance={b.appearance}>{b.text}</Lozenge>
-                    {canFile && (
-                      <Button appearance="subtle" spacing="compact" isDisabled={busy}
-                        onClick={() => refresh('markFiled', { obligationId: o.obligationId, stepId: c.stepId })}>
+                    {canFile && confirming !== id && (
+                      <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => setConfirming(id)}>
                         Mark filed
+                      </Button>
+                    )}
+                    {canFile && confirming === id && (
+                      <Inline space="space.050" alignBlock="center">
+                        <Text size="small">Mark as filed?</Text>
+                        <Button appearance="primary" spacing="compact" isDisabled={busy}
+                          onClick={async () => { setConfirming(null); await refresh('markFiled', { obligationId: o.obligationId, stepId: c.stepId }); }}>
+                          Yes, filed
+                        </Button>
+                        <Button appearance="subtle" spacing="compact" onClick={() => setConfirming(null)}>Cancel</Button>
+                      </Inline>
+                    )}
+                    {canUndo && (
+                      <Button appearance="subtle" spacing="compact" isDisabled={busy}
+                        onClick={() => refresh('undoFiled', { obligationId: o.obligationId, stepId: c.stepId })}>
+                        Undo
                       </Button>
                     )}
                   </Inline>

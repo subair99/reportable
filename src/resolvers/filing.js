@@ -176,6 +176,7 @@ function buildPage({ issueKey, summary, owner, state, assessment, tz, generatedB
     if (h.action === 'confirm') return `Verdicts confirmed: ${(h.verdicts ?? []).map(([id, v]) =>
       `${regimeOf(id)} ${v === 'not_reportable' ? 'not reportable' : v === 'needs_human' ? 'needs a human call' : 'reportable'}`).join('; ')}`;
     if (h.action === 'filed') return `Marked filed: ${regimeOf(h.obligationId)}, ${stepOf(h.obligationId, h.stepId)}${h.via ? ` (${h.via})` : ''}`;
+    if (h.action === 'unfiled') return `Filing undone: ${regimeOf(h.obligationId)}, ${stepOf(h.obligationId, h.stepId)}${h.via ? ` (${h.via})` : ''}`;
     if (h.action === 'sample') return 'Sample incident created';
     if (h.action === 'pack') return `Filing pack ${h.updated ? 'updated' : 'created'}`;
     return h.note ?? h.action;

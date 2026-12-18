@@ -52,3 +52,22 @@ export async function markFiledFromOverview({ issueId, obligationId, stepId, acc
   await saveState(issueId, state);
   return overview();
 }
+
+// Undo the latest filing of an obligation (only if no later step was filed after it).
+export function undoFilingIn(state, { obligationId, stepId, accountId, via }) {
+  const filings = state.filings?.[obligationId] ?? {};
+  if (!filings[stepId]) throw new Error('That step is not marked filed.');
+  const later = Object.entries(filings).filter(([id, at]) => id !== stepId && Date.parse(at) > Date.parse(filings[stepId]));
+  if (later.length) throw new Error('Undo the later filing first.');
+  delete filings[stepId];
+  state.filings[obligationId] = filings;
+  state.history = state.history ?? [];
+  state.history.push({ at: new Date().toISOString(), by: accountId, action: 'unfiled', obligationId, stepId, ...(via ? { via } : {}) });
+}
+
+export async function undoFromOverview({ issueId, obligationId, stepId, accountId }) {
+  const state = await loadState(issueId);
+  undoFilingIn(state, { obligationId, stepId, accountId, via: 'from overview' });
+  await saveState(issueId, state);
+  return overview();
+}

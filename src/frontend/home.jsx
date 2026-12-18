@@ -16,9 +16,11 @@ function left(ms) {
   return ms < 0 ? `overdue ${t}` : `${t} left`;
 }
 
+const rowId = (i) => `${i.issueId}/${i.obligationId}/${i.stepId}`;
+
 const badge = (ms) => (ms < 0 ? 'removed' : ms <= 86400000 ? 'moved' : 'inprogress');
 
-const Overview = ({ data, nowMs, busy, onFile, onRefresh }) => {
+const Overview = ({ data, nowMs, busy, onFile, onRefresh, confirming, setConfirming }) => {
   if (data === undefined) return <Text>Loading open deadlines…</Text>;
   if (!data) return null;
   const { items, counts } = data;
@@ -46,7 +48,16 @@ const Overview = ({ data, nowMs, busy, onFile, onRefresh }) => {
             </Inline>
             <Inline space="space.100" alignBlock="center" shouldWrap>
               <Text size="small">Due {when(i.dueAt)} · Owner: {i.owner} · {i.summary}</Text>
-              <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => onFile(i)}>Mark filed</Button>
+              {confirming !== rowId(i) && (
+                <Button appearance="subtle" spacing="compact" isDisabled={busy} onClick={() => setConfirming(rowId(i))}>Mark filed</Button>
+              )}
+              {confirming === rowId(i) && (
+                <Inline space="space.050" alignBlock="center">
+                  <Text size="small">Mark as filed?</Text>
+                  <Button appearance="primary" spacing="compact" isDisabled={busy} onClick={() => onFile(i)}>Yes, filed</Button>
+                  <Button appearance="subtle" spacing="compact" onClick={() => setConfirming(null)}>Cancel</Button>
+                </Inline>
+              )}
             </Inline>
           </Stack>
         );
@@ -65,6 +76,8 @@ const App = () => {
   const [notice, setNotice] = useState(null);
   const [filing, setFiling] = useState(undefined);
   const [ov, setOv] = useState(undefined);
+  const [confirming, setConfirming] = useState(null);
+  const [lastFiled, setLastFiled] = useState(null);
   const [nowMs, setNowMs] = useState(Date.now());
   const [space, setSpace] = useState(null);
 
@@ -93,8 +106,15 @@ const App = () => {
   }, [call]);
 
   const fileFromOverview = async (i) => {
+    setConfirming(null);
     const res = await call('overviewMarkFiled', { issueId: i.issueId, obligationId: i.obligationId, stepId: i.stepId });
-    if (res) { setOv(res); setNotice(`Marked filed: ${i.issueKey} ${i.regime}, ${i.label}.`); }
+    if (res) { setOv(res); setLastFiled(i); setNotice(null); }
+  };
+
+  const undoLast = async () => {
+    const i = lastFiled;
+    const res = await call('overviewUndoFiled', { issueId: i.issueId, obligationId: i.obligationId, stepId: i.stepId });
+    if (res) { setOv(res); setLastFiled(null); setNotice(`Undone: ${i.issueKey} ${i.regime}, ${i.label} is open again.`); }
   };
 
   useEffect(() => {
@@ -148,7 +168,16 @@ const App = () => {
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {notice && <SectionMessage appearance="information"><Text>{notice}</Text></SectionMessage>}
 
-      <Overview data={ov} nowMs={nowMs} busy={busy} onFile={fileFromOverview} onRefresh={loadOverview} />
+      {lastFiled && (
+        <SectionMessage appearance="success" title={`Marked filed: ${lastFiled.issueKey} ${lastFiled.regime}, ${lastFiled.label}`}>
+          <Inline space="space.100">
+            <Button isDisabled={busy} onClick={undoLast}>Undo</Button>
+            <Button appearance="subtle" onClick={() => setLastFiled(null)}>Dismiss</Button>
+          </Inline>
+        </SectionMessage>
+      )}
+      <Overview data={ov} nowMs={nowMs} busy={busy} onFile={fileFromOverview} onRefresh={loadOverview}
+        confirming={confirming} setConfirming={setConfirming} />
 
       <Stack space="space.150">
         <Heading size="medium">Sample fintech demo</Heading>
@@ -223,7 +252,7 @@ const App = () => {
         <Heading size="medium">Try it in 4 steps</Heading>
         <Text>1. Load the sample, then open the "start here" incident.</Text>
         <Text>2. In its Reportable panel, change "Personal data affected" to Yes: two verdicts reopen and new 72-hour clocks start.</Text>
-        <Text>3. Click "Mark filed" on DORA's initial notification and watch the intermediate report's clock start.</Text>
+        <Text>3. Click "Mark filed" on DORA's initial notification, confirm, and watch the intermediate report's clock start.</Text>
         <Text>4. Click "Create filing pack": a Confluence page with every verdict, deadline and draft notice, linked to the issue.</Text>
       </Stack>
     </Stack>

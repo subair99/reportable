@@ -4,7 +4,7 @@ import { assessIncident, OBLIGATIONS } from '../engine/index.js';
 import { loadState, saveState, deleteState, freshState, ensureIndexed, setTimeZone } from '../core/store.js';
 import { listProjects, loadSample, removeSample, sampleStatus } from './sample.js';
 import { filingSettings, setFilingSpace, generatePack } from './filing.js';
-import { overview, markFiledFromOverview } from './overview.js';
+import { overview, markFiledFromOverview, undoFromOverview, undoFilingIn } from './overview.js';
 import { findPrecedents } from '../core/precedent.js';
 
 const resolver = new Resolver();
@@ -101,6 +101,11 @@ resolver.define('confirmVerdicts', (req) => mutate(req, (state) => {
   log(state, by, 'confirm', { verdicts: assessment.obligations.map((o) => [o.obligationId, o.verdict]) });
 }));
 
+resolver.define('undoFiled', (req) => mutate(req, (state) => {
+  const { obligationId, stepId } = req.payload ?? {};
+  undoFilingIn(state, { obligationId, stepId, accountId: accountOf(req) });
+}));
+
 resolver.define('markFiled', (req) => mutate(req, (state) => {
   const { obligationId, stepId } = req.payload ?? {};
   state.filings[obligationId] = { ...(state.filings[obligationId] ?? {}), [stepId]: new Date().toISOString() };
@@ -142,6 +147,12 @@ resolver.define('overviewMarkFiled', async (req) => {
   const { issueId, obligationId, stepId } = req.payload ?? {};
   if (!issueId || !obligationId || !stepId) throw new Error('Missing deadline details');
   return markFiledFromOverview({ issueId: String(issueId), obligationId, stepId, accountId: accountOf(req) });
+});
+
+resolver.define('overviewUndoFiled', async (req) => {
+  const { issueId, obligationId, stepId } = req.payload ?? {};
+  if (!issueId || !obligationId || !stepId) throw new Error('Missing deadline details');
+  return undoFromOverview({ issueId: String(issueId), obligationId, stepId, accountId: accountOf(req) });
 });
 
 // ---- Sample data (global page) ----

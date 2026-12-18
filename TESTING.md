@@ -25,7 +25,7 @@
 
 ## 3. File and follow the chain (1 minute)
 
-1. On **DORA → Initial notification**, click **Mark filed**.
+1. On **DORA → Initial notification**, click **Mark filed**, then **Yes, filed**. (Filed by mistake? Click **Undo**.)
 2. Expected: it shows **Filed**, and the **Intermediate report** clock starts, due 72 hours after that filing.
 3. Click **What-if simulation**, change any fact, and see the verdicts change without anything being saved. Click **Exit simulation**.
 
