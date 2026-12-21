@@ -6,9 +6,9 @@ Built for **Codegeist 2026** (Atlassian Forge). Runs entirely on Atlassian: Jira
 
 ## Demo video
 
-[![Watch the demo](https://img.youtube.com/vi/VIDEO_ID_PLACEHOLDER/hqdefault.jpg)](https://youtu.be/VIDEO_ID_PLACEHOLDER)
+[![Watch the demo](https://img.youtube.com/vi/Of1Pb9eTgwY/hqdefault.jpg)](https://youtu.be/Of1Pb9eTgwY)
 
-<!-- TODO: replace VIDEO_ID_PLACEHOLDER with the YouTube video ID -->
+<!-- TODO: replace Of1Pb9eTgwY with the YouTube video ID -->
 
 ## The problem
 
